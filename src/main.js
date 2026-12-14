@@ -222,6 +222,11 @@ LPK.game = (() => {
     const Rb = G.robert;
     if (G.smoochOwed && Rb.present && Rb.room === G.room && Rb.state !== "sleep" && Rb.distTo(L) < 36 && !G.smooches) return { kind: "smooch", label: "Give Robert 10 smoochies", ok: true };
     // standing right at the sliding door: the backyard view wins over nearby cats
+    const es = LPK.elfie.spot();
+    if (es && es.room === G.room && Math.abs(L.x - es.x) < 26 && L.y - es.y > -24 && L.y - es.y < 92) {
+      const done = (LPK.save.data.elfFound || {})[LPK.elfie.dateKey(LPK.elfie.today())];
+      return { kind: "elfie", label: !done ? "You found Elfie!" : LPK.elfie.today() === 31 ? "Watch Elfie's December again" : "Say hi to Elfie (no touching!)", ok: true };
+    }
     if (G.room === "kitchen" && Math.hypot(L.x - 17.25 * T, L.y - 4.2 * T) < 20) return { kind: "backyard", label: G.yard ? "(admiring the yard...)" : "Look out at the backyard", ok: !G.yard };
     if (G.room === "kitchen" && Math.hypot(L.x - 14 * T, L.y - 5.4 * T) < 22) return { kind: "fridgeArt", label: "Look at Evan's drawings", ok: true };
     const cc = G.cat("cc");
@@ -335,6 +340,22 @@ LPK.game = (() => {
       }
       case "affirm": G.startAffirm(tg.cat); break;
       case "blanketParty": startBlanketParty(); break;
+      case "elfie": {
+        const day = LPK.elfie.today(), key = LPK.elfie.dateKey(day), sv = LPK.save.data;
+        sv.elfFound = sv.elfFound || {};
+        if (!sv.elfFound[key]) {
+          sv.elfFound[key] = true; LPK.save.write();
+          L.say(day === 25 ? D().lauraElf25[0] : day === 31 ? D().lauraElf31[0] : D().lauraElfFound[Math.floor(Math.random() * D().lauraElfFound.length)], 3.2);
+          LPK.audio.sfx.found(); G.progression.addPoints(10);
+          G.notify(`You found Elfie! (Dec ${day})`, LPK.elfie.spot().where[0].toUpperCase() + LPK.elfie.spot().where.slice(1) + ". +10 Kitty Happiness Points");
+          for (const k of [G.evan, G.owen]) if (k && k.room === G.room && k.mode === "day") k.say(k.id === "evan" ? "ELFIE!!!" : "Don't touch him, Mom!", 2);
+          LPK.events.emit("elfFound", { day });
+          if (Object.keys(sv.elfFound).length >= 10) LPK.events.emit("elfTen", {});
+          if (day === 31) G.elfFlashAt = G.time + 3.4;                     // ...and then the look back at December
+        } else if (day === 31) G.startElfFlash();
+        else L.say(D().lauraElfAgain[Math.floor(Math.random() * D().lauraElfAgain.length)], 2);
+        break;
+      }
       case "peekWindow": G.startPeek(tg.obj); break;
       case "pet": tg.cat.available ? G.petting.start(tg.cat) : G.petting.start(tg.cat); break;
       case "feed": {
@@ -1023,6 +1044,8 @@ LPK.game = (() => {
       return;
     }
     if (G.foodMenu) { updateFoodMenu(); return; }
+    if (G.elfFlash) { updateElfFlash(dt); return; }
+    if (G.elfFlashAt && G.time >= G.elfFlashAt) { G.elfFlashAt = null; G.startElfFlash(); }
     if (G.artView) { updateArtView(dt); return; }
     if (G.choiceMenu) { updateChoiceMenu(); return; }
     if (G.bellyGame) { updateBellyGame(dt); return; }
@@ -1048,6 +1071,7 @@ LPK.game = (() => {
     updateAffirm(dt);
     updatePeek(dt);
     updateBlanket(dt);
+    updateElfie();
     if (G.clock.minutes >= 600 && G.clock.minutes < 660 && G.affirmNoteDay !== G.clock.day && G.affirmDay !== G.clock.day) {
       G.affirmNoteDay = G.clock.day; G.notify("10 AM: Daily affirmations!", "Find Orangey and remind him how handsome he is.");
     }
@@ -1288,6 +1312,27 @@ LPK.game = (() => {
     else if (input.pressed("pause") || input.pressed("stop")) G.foodMenu = null;
   }
 
+  // ---------------------------------------------------------- ELFIE
+  // The look back at everywhere Elfie hid this December (from his Dec 31 find)
+  G.startElfFlash = () => { LPK.elfie.clearSnaps(); G.elfFlash = { i: 0, t: 0, auto: true }; LPK.audio.sfx.found(); LPK.events.emit("elfFlashback", {}); };
+  G.elfFlashStep = (d) => { const F = G.elfFlash; if (!F) return; F.auto = false; F.i = Math.max(0, Math.min(31, F.i + d)); F.t = 0; LPK.audio.sfx.click(); };
+  function updateElfFlash(dt) {
+    const F = G.elfFlash; F.t += dt;
+    if (F.auto && F.i < 31 && F.t > 2.4) { F.i++; F.t = 0; LPK.audio.sfx.click(); }
+    if (input.pressed("left")) G.elfFlashStep(-1);
+    else if (input.pressed("right")) G.elfFlashStep(1);
+    else if (input.pressed("act") || input.pressed("stop") || input.pressed("pause")) { if (F.i >= 31 || !F.auto) G.elfFlash = null; else { F.auto = false; F.i = 31; } }
+  }
+  // the daily "Elfie moved!" note
+  function updateElfie() {
+    const day = LPK.elfie.today(); if (!day) return;
+    const key = LPK.elfie.dateKey(day);
+    if (G.elfNoteKey !== key) {
+      G.elfNoteKey = key;
+      if (!(LPK.save.data.elfFound || {})[key]) G.notify("Elfie moved!", day === 25 ? "Merry Christmas! Where did Elfie end up today?" : day === 31 ? "Last day of the year! Where's Elfie?" : "He's hiding somewhere new today. Can you find him?");
+    }
+  }
+
   // What's on the fridge today: a random handful of Evan's real drawings
   // (reshuffled each new day) + any new drawings he made in the game.
   G.fridgeList = () => {
@@ -1375,6 +1420,14 @@ LPK.game = (() => {
       } });
     }
     drawBlankets(items);
+    const elf = LPK.elfie.spot();
+    if (elf && elf.room === G.room) items.push({ sortY: elf.sortY || 9000, draw: (g) => {
+      LPK.elfie.draw(g, elf.x, elf.y, elf.pose, elf.prop, t);
+      const k = (G.time % 3.2) / 3.2;                                       // a little magic twinkle now and then
+      if (k < 0.18 && !(LPK.save.data.elfFound || {})[LPK.elfie.dateKey(LPK.elfie.today())]) {
+        g.globalAlpha = 1 - k / 0.18; g.fillStyle = "#fff6b0"; g.fillRect(elf.x + 5, elf.y - 13, 1, 3); g.fillRect(elf.x + 4, elf.y - 12, 3, 1); g.globalAlpha = 1;
+      }
+    } });
     for (const toy of G.toys) if (toy.room === G.room) items.push({ sortY: toy.held ? G.laura.sortY + 1 : toy.y, draw: (g) => R.drawSpring(g, toy.x, toy.y, toy.colors, t, toy.bounce) });
     items.sort((a, b) => a.sortY - b.sortY).forEach(i => i.draw(g));
     if (w.def.ambient) { g.fillStyle = w.def.ambient; g.fillRect(0, 0, w.width, w.height); }   // fairy-light / LED room glow

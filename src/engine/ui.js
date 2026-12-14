@@ -450,6 +450,7 @@ LPK.ui = (() => {
     }
     if (G.cupView) drawCupView();
     if (G.peek && G.peek.open > 0) drawPeek();
+    if (G.elfFlash) drawElfFlash();
     if (G.desk && G.desk.session && G.desk.session.kind === "meeting" && G.room === "masterBedroom") drawMeeting();
     if (G.stareOff) {                                          // the stare-down: the world holds its breath
       const k = Math.min(1, G.stareOff.t / 0.6) * 0.45;
@@ -590,6 +591,40 @@ LPK.ui = (() => {
     ctx.restore();
   }
   function L_talking() { return G.laura && G.laura.speech; }
+
+  // Elfie's December: a flashback through all 31 hiding spots
+  function drawElfFlash() {
+    const F = G.elfFlash, found = LPK.save.data.elfFound || {};
+    overlay(0.82);
+    text("Elfie's December", W / 2, Math.max(26, H * 0.07), u * 1.5, C.gold, "center");
+    if (F.i >= 31) {
+      const n = Object.keys(found).filter(k => k.endsWith && k.includes("-12-")).length;
+      text("Merry Christmas and Happy New Year!", W / 2, H * 0.36, u * 1.4, "#ffffff", "center");
+      text(`You found Elfie on ${n} of 31 days. See you next year!  — Elfie`, W / 2, H * 0.36 + u * 2, u * 0.95, C.gold, "center", "normal");
+      // all 31 little cards in a grid
+      const cols = 11, gy = H * 0.36 + u * 3.4, availH = H - 70 - gy;
+      const cw = Math.min(72, (W - 60) / cols - 10, (availH / 3 - 24) / 0.67), ch = cw * 0.67, gx = W / 2 - (cols * (cw + 12)) / 2;
+      for (let d = 1; d <= 31; d++) {
+        const i = d - 1, x = gx + (i % cols) * (cw + 12), y = gy + Math.floor(i / cols) * (ch + 26);
+        LPK.elfie.drawCard(ctx, x, y, cw, ch, d, found[LPK.elfie.dateKey(d)], G.time);
+        text(String(d), x + cw / 2, y + ch + 12, u * 0.55, found[LPK.elfie.dateKey(d)] ? "#3a8a4a" : "#8a8a8a", "center");
+      }
+    } else {
+      const day = F.i + 1, key = LPK.elfie.dateKey(day), s = LPK.elfie.spot(day);
+      const pop = Math.min(1, F.t / 0.25), cw = Math.min(W * 0.5, (H - 190) * 1.5) * (0.8 + 0.2 * pop), ch = cw * 0.67;
+      const x = W / 2 - cw / 2, y = Math.max(60, H * 0.14);
+      ctx.save(); ctx.translate(W / 2, y + ch / 2); ctx.rotate((day % 2 ? -1 : 1) * 0.02); ctx.translate(-W / 2, -(y + ch / 2));
+      LPK.elfie.drawCard(ctx, x, y, cw, ch, day, found[key], G.time);
+      ctx.restore();
+      text(`December ${day}`, W / 2, y + ch + 12, u * 1.1, "#2b2529", "center");
+      text(s.where[0].toUpperCase() + s.where.slice(1), W / 2, y + ch + 40, u * 0.95, "#ffffff", "center", "normal");
+      text(found[key] ? "✓ You found him!" : "(Elfie was here)", W / 2, y + ch + 40 + u * 1.3, u * 0.8, found[key] ? "#7fd08a" : C.dim, "center", "normal");
+    }
+    const bh = Math.min(44, H / 11), bw = Math.min(64, W * 0.1);
+    if (F.i > 0) button("◀", 16, H / 2 - bh / 2, bw, bh, () => G.elfFlashStep(-1), { nav: false });
+    if (F.i < 31) button("▶", W - 16 - bw, H / 2 - bh / 2, bw, bh, () => G.elfFlashStep(1), { nav: false });
+    button(F.i >= 31 ? "Close" : "Skip to the end", W / 2 - 110, H - bh - 10, 220, bh, () => { if (F.i >= 31) G.elfFlash = null; else { F.auto = false; F.i = 31; } }, { nav: false, color: "#8a5fb8" });
+  }
 
   // What Laura sees out the window (Evan's room by day / Owen's room by night)
   const peekLow = document.createElement("canvas"), pg = peekLow.getContext("2d");
@@ -846,7 +881,7 @@ LPK.ui = (() => {
     return m === "on" || (m === "auto" && LPK.input.lastType === "touch");
   }
   function drawTouch() {
-    const show = touchShown() && !G.celebration && !G.foodMenu && !G.choiceMenu && !G.artView;
+    const show = touchShown() && !G.celebration && !G.foodMenu && !G.choiceMenu && !G.artView && !G.elfFlash;
     if (show && G.bellyGame) {
       const R0 = Math.max(34, Math.min(W, H) * 0.09);
       ctx.beginPath(); ctx.arc(W - R0 * 1.5, H - R0 * 1.5, R0 * 1.1, 0, 7); ctx.fillStyle = "rgba(126,217,154,0.6)"; ctx.fill();
